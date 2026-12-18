@@ -13,7 +13,7 @@ services:
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./src/database/sql/01_create_tabels.sql:/docker-entrypoint-initdb.d/01_create_tables.sql:ro
+      - ./src/database/sql/01_create_tables.sql:/docker-entrypoint-initdb.d/01_create_tables.sql:ro
       - ./src/database/sql/02_insert_data.sql:/docker-entrypoint-initdb.d/02_insert_data.sql:ro
       - ./src/database/sql/05_functions.sql:/docker-entrypoint-initdb.d/05_functions.sql:ro
       - ./src/database/sql/06_triggers.sql:/docker-entrypoint-initdb.d/06_triggers.sql:ro
