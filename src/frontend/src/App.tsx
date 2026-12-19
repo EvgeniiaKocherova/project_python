@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
-import { Award, LogOut, Sparkles, User } from 'lucide-react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Award, Briefcase, Home, LayoutDashboard, LogOut, PlayCircle, Target, User } from 'lucide-react';
 import {
   INITIAL_TRANSACTIONS,
   INITIAL_USER,
@@ -13,6 +13,101 @@ import { InterviewPage } from './pages/InterviewPage';
 import { LandingPage } from './pages/LandingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { VacanciesPage } from './pages/VacanciesPage';
+
+function Sidebar({
+  isAuth,
+  user,
+  onLogout,
+}: {
+  isAuth: boolean;
+  user: UserProfile;
+  onLogout: () => void;
+}) {
+  const location = useLocation();
+  const isActive = (path: string) => location.pathname === path;
+
+  const navItems = [
+    { path: '/', label: 'Главная', icon: Home, public: true },
+    { path: '/dashboard', label: 'Кабинет', icon: LayoutDashboard, public: false },
+    { path: '/interview', label: 'Собеседование', icon: PlayCircle, public: false },
+    { path: '/vacancies', label: 'Мои вакансии', icon: Briefcase, public: false },
+    { path: '/profile', label: 'Профиль и навыки', icon: User, public: false },
+  ];
+
+  return (
+    <aside className="w-64 shrink-0 bg-panel border-r border-line min-h-screen flex flex-col justify-between p-3 select-none">
+      <div className="space-y-4">
+        <div className="px-2 py-1.5 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2 font-semibold text-sm text-ink">
+            <Target className="w-4 h-4 text-accent" />
+            <span className="truncate">Interview Space</span>
+          </Link>
+          {isAuth && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium bg-white/70 text-ink px-2 py-0.5 rounded border border-line">
+              <Award className="w-3.5 h-3.5 text-rose" />
+              {user.total_points}
+            </span>
+          )}
+        </div>
+
+        <nav className="space-y-0.5">
+          {navItems
+            .filter((item) => item.public || isAuth)
+            .map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-sm transition ${
+                    isActive(item.path)
+                      ? 'bg-accent-soft font-medium text-ink'
+                      : 'text-muted hover:bg-white/60 hover:text-ink'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+        </nav>
+      </div>
+
+      <div className="pt-4 border-t border-line">
+        {isAuth ? (
+          <div className="flex items-center justify-between px-2 py-1.5 text-sm">
+            <div className="truncate">
+              <p className="font-medium text-ink truncate">{user.full_name}</p>
+              <p className="text-xs text-muted">{user.experience_level}</p>
+            </div>
+            <button
+              onClick={onLogout}
+              title="Выйти"
+              className="p-1.5 text-muted hover:text-ink hover:bg-white/60 rounded cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-1.5 px-1">
+            <Link
+              to="/login"
+              className="block w-full text-center py-1.5 text-sm font-medium text-ink bg-white/70 hover:bg-white rounded-md border border-line transition"
+            >
+              Войти
+            </Link>
+            <Link
+              to="/register"
+              className="block w-full text-center py-1.5 text-sm font-medium text-white bg-accent hover:opacity-90 rounded-md transition"
+            >
+              Регистрация
+            </Link>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
 
 export default function App() {
   const [isAuth, setIsAuth] = useState<boolean>(false);
@@ -81,63 +176,14 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-10">
-          <div className="max-w-5xl mx-auto flex flex-wrap justify-between items-center gap-4">
-            <Link to="/" className="flex items-center gap-2 font-bold text-lg text-indigo-600">
-              <Sparkles className="w-6 h-6" />
-              <span>Job Interview Platform</span>
-            </Link>
+      <div className="min-h-screen bg-canvas text-ink flex">
+        <Sidebar isAuth={isAuth} user={user} onLogout={() => setIsAuth(false)} />
 
-            {isAuth ? (
-              <div className="flex items-center gap-6 text-sm">
-                <nav className="flex items-center gap-5 font-medium text-slate-600">
-                  <Link to="/dashboard" className="hover:text-indigo-600">Кабинет</Link>
-                  <Link to="/interview" className="hover:text-indigo-600">Собеседование</Link>
-                  <Link to="/vacancies" className="hover:text-indigo-600">Вакансии</Link>
-                  <Link to="/profile" className="hover:text-indigo-600">Профиль</Link>
-                </nav>
-
-                <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
-                  <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 px-3 py-1 rounded-full font-semibold border border-amber-200">
-                    <Award className="w-4 h-4" />
-                    {user.total_points}
-                  </span>
-                  <Link to="/profile" className="hidden sm:flex items-center gap-1.5 text-slate-700 font-medium">
-                    <User className="w-4 h-4" />
-                    {user.full_name}
-                  </Link>
-                  <button
-                    onClick={() => setIsAuth(false)}
-                    title="Выйти"
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 text-sm font-medium">
-                <Link to="/login" className="text-slate-600 hover:text-slate-900 px-3 py-2">
-                  Войти
-                </Link>
-                <Link
-                  to="/register"
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl transition"
-                >
-                  Регистрация
-                </Link>
-              </div>
-            )}
-          </div>
-        </header>
-
-        <main className="max-w-5xl w-full mx-auto p-6 flex-1">
+        <main className="flex-1 min-w-0 overflow-y-auto">
           <Routes>
             <Route path="/" element={<LandingPage isAuth={isAuth} />} />
             <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
             <Route path="/register" element={<RegisterPage onRegister={handleRegister} />} />
-
             <Route
               path="/dashboard"
               element={

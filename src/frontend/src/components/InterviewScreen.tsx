@@ -1,4 +1,4 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Lightbulb, Sparkles } from 'lucide-react';
 import type { InterviewQuestion } from '../types/database';
 
 interface Props {
@@ -18,57 +18,77 @@ export function InterviewScreen(p: Props) {
   if (!q) return null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center text-sm text-slate-500">
+    <div className="py-10 space-y-8">
+      <div className="flex items-center justify-between text-xs text-muted border-b border-line pb-3">
         <span>Вопрос {p.currentIdx + 1} из {p.questions.length}</span>
-        <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-md font-medium">
+        <span className="px-2 py-0.5 bg-white/70 border border-line text-ink rounded-full font-medium">
           {q.question_type}
         </span>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-        <h2 className="text-xl font-semibold">{q.question_text}</h2>
+      <div className="space-y-4">
+        <h2 className="text-2xl font-bold text-ink leading-snug">{q.question_text}</h2>
+
         <textarea
-          rows={4}
+          rows={5}
           disabled={Boolean(q.evaluation) || p.loading}
           value={q.answer_text ?? p.answerDraft}
           onChange={(e) => p.setAnswerDraft(e.target.value)}
-          placeholder="Напишите ваш ответ здесь..."
-          className="w-full border border-slate-300 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100"
+          placeholder="Введите ваш развёрнутый ответ..."
+          className="w-full border border-line bg-white/70 focus:bg-white focus:outline-none focus:border-accent rounded-card p-3.5 text-sm leading-relaxed text-ink placeholder:text-muted/70 disabled:text-muted"
         />
+
         {!q.evaluation && (
           <button
             onClick={p.onSubmitAnswer}
             disabled={p.loading || !p.answerDraft.trim()}
-            className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white px-5 py-2.5 rounded-xl font-medium transition cursor-pointer"
+            className="bg-accent hover:opacity-90 disabled:bg-line disabled:text-muted text-white px-5 py-2 rounded-md text-sm font-medium transition cursor-pointer"
           >
-            {p.loading ? 'ИИ оценивает ответ...' : 'Отправить ответ'}
+            {p.loading ? 'ИИ анализирует ответ...' : 'Отправить ответ'}
           </button>
         )}
       </div>
 
       {q.evaluation && (
-        <div className="bg-white rounded-2xl shadow-sm border border-emerald-200 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-lg text-emerald-700 flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5" />
-              Оценка ИИ: {q.evaluation.score} / 10
-            </span>
-            <span className="text-xs text-slate-500">
-              Точность: {q.evaluation.correctness} | Полнота: {q.evaluation.completeness} | Ясность: {q.evaluation.clarity}
-            </span>
+        <div className="space-y-5 pt-2">
+          {/* Оценка ИИ */}
+          <div className="rounded-card bg-accent-soft p-5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-bold text-base text-ink">
+                <Sparkles className="w-4 h-4 text-accent" />
+                Оценка ИИ: {q.evaluation.score} / 10
+              </span>
+              <span className="text-xs text-muted">
+                Точность: {q.evaluation.correctness} • Полнота: {q.evaluation.completeness} • Ясность: {q.evaluation.clarity}
+              </span>
+            </div>
+            <p className="text-sm leading-relaxed text-ink">{q.evaluation.feedback}</p>
           </div>
 
-          <p className="text-slate-700 text-sm">{q.evaluation.feedback}</p>
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div className="bg-emerald-50 p-3 rounded-xl text-emerald-800">
-              <p className="font-semibold mb-1">Сильные стороны:</p>
-              {q.evaluation.strengths.map((s, i) => <p key={i}>• {s}</p>)}
+            <div className="rounded-card bg-white/60 border border-line p-4 space-y-2">
+              <p className="font-semibold text-ink inline-flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-accent" />
+                Сильные стороны
+              </p>
+              {q.evaluation.strengths.map((s, i) => (
+                <p key={i} className="text-muted flex items-start gap-2">
+                  <span className="mt-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent shrink-0" />
+                  <span>{s}</span>
+                </p>
+              ))}
             </div>
-            <div className="bg-amber-50 p-3 rounded-xl text-amber-800">
-              <p className="font-semibold mb-1">Что улучшить:</p>
-              {q.evaluation.weaknesses.map((w, i) => <p key={i}>• {w}</p>)}
+            <div className="rounded-card bg-rose-soft p-4 space-y-2">
+              <p className="font-semibold text-ink inline-flex items-center gap-2">
+                <Lightbulb className="w-4 h-4 text-rose" />
+                Что улучшить
+              </p>
+              {q.evaluation.weaknesses.map((w, i) => (
+                <p key={i} className="text-ink/80 flex items-start gap-2">
+                  <span className="mt-1.5 inline-block h-1.5 w-1.5 rounded-full bg-rose shrink-0" />
+                  <span>{w}</span>
+                </p>
+              ))}
             </div>
           </div>
 
@@ -76,7 +96,7 @@ export function InterviewScreen(p: Props) {
             {p.currentIdx < p.questions.length - 1 ? (
               <button
                 onClick={p.onNext}
-                className="bg-slate-900 text-white px-5 py-2.5 rounded-xl font-medium cursor-pointer"
+                className="bg-ink hover:opacity-90 text-white px-5 py-2 rounded-md text-sm font-medium cursor-pointer transition"
               >
                 Следующий вопрос →
               </button>
@@ -84,9 +104,9 @@ export function InterviewScreen(p: Props) {
               <button
                 onClick={p.onFinish}
                 disabled={!p.allAnswered || p.loading}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-medium cursor-pointer"
+                className="bg-accent hover:opacity-90 disabled:opacity-50 text-white px-5 py-2 rounded-md text-sm font-medium cursor-pointer transition"
               >
-                {p.loading ? 'Формируем отчёт...' : 'Завершить собеседование'}
+                {p.loading ? 'Формируем отчёт...' : 'Завершить и получить отчёт'}
               </button>
             )}
           </div>

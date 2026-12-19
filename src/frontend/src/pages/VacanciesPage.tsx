@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Briefcase, Plus } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import type { Vacancy } from '../types/database';
 
 interface Props {
@@ -28,71 +28,91 @@ export function VacanciesPage({ vacancies, onAddVacancy }: Props) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        <h1 className="text-xl font-bold flex items-center gap-2">
-          <Plus className="w-5 h-5 text-indigo-600" />
-          Добавить вакансию для подготовки
-        </h1>
+    <div className="max-w-3xl mx-auto px-8 py-12 space-y-10">
+      {/* Заголовок */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent">
+            <Briefcase className="w-5 h-5" />
+          </span>
+          <span className="text-xs uppercase tracking-[0.2em] text-muted">
+            Вакансии
+          </span>
+        </div>
+        <h1 className="text-3xl font-bold text-ink">Мои вакансии</h1>
+        <p className="text-sm text-muted">
+          Добавляйте описания реальных вакансий, чтобы генерировать вопросы строго под их требования.
+        </p>
+      </div>
 
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Форма */}
+      <form onSubmit={handleCreate} className="relative rounded-card bg-panel border border-line shadow-card p-6 space-y-4">
+        <div className="pointer-events-none absolute inset-2 rounded-[0.6rem] border border-line/70" />
+        <div className="relative space-y-4">
+          <p className="text-sm font-semibold text-ink">Новая запись</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <input
               type="text"
               required
-              placeholder="Должность (напр. Python Developer)"
+              placeholder="Должность (Python Dev)"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="border border-slate-300 rounded-xl p-3"
+              className="border border-line bg-white/70 focus:bg-white focus:outline-none focus:border-accent rounded-md px-3 py-2 text-sm text-ink placeholder:text-muted/70"
             />
             <input
               type="text"
-              placeholder="Компания (необязательно)"
+              placeholder="Компания"
               value={company}
               onChange={(e) => setCompany(e.target.value)}
-              className="border border-slate-300 rounded-xl p-3"
+              className="border border-line bg-white/70 focus:bg-white focus:outline-none focus:border-accent rounded-md px-3 py-2 text-sm text-ink placeholder:text-muted/70"
             />
             <select
               value={sourceType}
               onChange={(e) => setSourceType(e.target.value as 'MANUAL' | 'HH')}
-              className="border border-slate-300 rounded-xl p-3 bg-white"
+              className="border border-line bg-white/70 focus:bg-white focus:outline-none focus:border-accent rounded-md px-3 py-2 text-sm text-ink"
             >
-              <option value="MANUAL">Вручную (MANUAL)</option>
-              <option value="HH">HeadHunter (HH)</option>
+              <option value="MANUAL">MANUAL (Вручную)</option>
+              <option value="HH">HH (HeadHunter)</option>
             </select>
           </div>
           <textarea
             rows={3}
             required
-            placeholder="Вставьте описание вакансии и требуемые навыки (Python, FastAPI, SQL...)"
+            placeholder="Вставьте текст требований (Python, FastAPI, PostgreSQL, Docker...)"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl p-3"
+            className="w-full border border-line bg-white/70 focus:bg-white focus:outline-none focus:border-accent rounded-md px-3 py-2 text-sm text-ink placeholder:text-muted/70"
           />
           <button
             type="submit"
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-medium cursor-pointer"
+            className="bg-accent hover:opacity-90 text-white px-4 py-1.5 rounded-md text-sm font-medium cursor-pointer transition"
           >
-            Сохранить вакансию
+            Добавить в список
           </button>
-        </form>
-      </div>
+        </div>
+      </form>
 
+      {/* Список */}
       <div className="space-y-3">
-        <h2 className="font-bold text-lg">Сохранённые вакансии ({vacancies.length})</h2>
-        {vacancies.map((v) => (
-          <div key={v.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-indigo-600" />
-                <h3 className="font-bold text-lg">{v.title}</h3>
-                {v.company_name && <span className="text-sm text-slate-500">в {v.company_name}</span>}
+        <div className="flex items-center gap-3 border-b border-line pb-2">
+          <h2 className="font-semibold text-base text-ink">Сохранённые ({vacancies.length})</h2>
+          <span className="flex-1 h-px bg-line" />
+        </div>
+        <div className="divide-y divide-line">
+          {vacancies.map((v) => (
+            <div key={v.id} className="py-4 space-y-1.5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="font-semibold text-base text-ink">
+                  {v.title} {v.company_name && <span className="font-normal text-muted">— {v.company_name}</span>}
+                </div>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-white/70 border border-line text-muted">
+                  {v.source_type}
+                </span>
               </div>
-              <span className="text-xs px-2.5 py-1 rounded-md bg-slate-100 font-medium">{v.source_type}</span>
+              <p className="text-sm text-muted leading-relaxed">{v.description}</p>
             </div>
-            <p className="text-sm text-slate-600">{v.description}</p>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );
