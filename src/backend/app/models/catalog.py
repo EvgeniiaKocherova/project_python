@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     func,
@@ -193,3 +194,14 @@ class QuestionSkill(Base):
     skill: Mapped[Skill] = relationship(
         back_populates="question_skills",
     )
+
+
+Index(
+    "idx_profession_questions_question_id",
+    ProfessionQuestion.question_id,
+)
+
+Index(
+    "idx_question_skills_skill_id",
+    QuestionSkill.skill_id,
+)
