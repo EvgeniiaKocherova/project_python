@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     func,
@@ -23,8 +25,6 @@ if TYPE_CHECKING:
 
 
 class User(Base):
-    """Учётная запись пользователя."""
-
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(
@@ -64,9 +64,18 @@ class User(Base):
 
 
 class UserProfile(Base):
-    """Дополнительная информация о пользователе."""
-
     __tablename__ = "user_profiles"
+    
+    __table_args__ = (
+    CheckConstraint(
+        "experience_level IN ('JUNIOR', 'MIDDLE', 'SENIOR')",
+        name="user_profiles_experience_level_check",
+    ),
+    CheckConstraint(
+        "total_points >= 0",
+        name="user_profiles_total_points_check",
+    ),
+)
 
     user_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -106,8 +115,6 @@ class UserProfile(Base):
 
 
 class UserSkill(Base):
-    """Связь пользователя с освоенными навыками."""
-
     __tablename__ = "user_skills"
 
     user_id: Mapped[int] = mapped_column(
@@ -127,3 +134,13 @@ class UserSkill(Base):
     skill: Mapped[Skill] = relationship(
         "Skill",
     )
+
+Index(
+    "idx_user_profiles_target_profession",
+    UserProfile.target_profession_id,
+)
+
+Index(
+    "idx_user_skills_skill_id",
+    UserSkill.skill_id,
+)

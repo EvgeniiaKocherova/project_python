@@ -107,7 +107,7 @@ SQLAlchemy-модели располагаются в `app/models/` и опис�
 
 ### Реализованные модели
 
-В `app/models/user.py` описаны:
+1. В `app/models/user.py` описаны:
 
 - `User` — учётная запись пользователя;
 - `UserProfile` — профиль пользователя;
@@ -117,7 +117,7 @@ SQLAlchemy-модели располагаются в `app/models/` и опис�
 
 Связи между моделями описываются через `relationship`, а ограничения внешних ключей соответствуют существующей PostgreSQL-схеме.
 
-В `app/models/catalog.py` описаны модели справочников и связей:
+2. В `app/models/catalog.py` описаны модели справочников и связей:
 
 - `Profession` — профессии;
 - `Skill` — навыки HARD и SOFT;
@@ -128,3 +128,95 @@ SQLAlchemy-модели располагаются в `app/models/` и опис�
 Для таблиц связей используются составные первичные ключи. Ограничения `CheckConstraint` отражают допустимые значения типов навыков, типов вопросов и уровней сложности.
 
 В таблице `questions` не используется прямой внешний ключ на профессию: связь реализована через `profession_questions`.
+
+3. В `app/models/vacancy.py` описаны:
+- `Vacancy` — вакансия пользователя;
+- `VacancySkill` — связь вакансий с навыками и характеристиками требований.
+Для одной вакансии можно указать несколько навыков. Связь между вакансиями и навыками реализована через промежуточную таблицу `vacancy_skills` с составным первичным ключом.
+
+Поддерживаются два источника вакансий: HeadHunter (HH) и ручное добавление (MANUAL). Для навыков предусмотрены тип требования (REQUIRED / OPTIONAL), важность от 1 до 5 и признак извлечения с помощью AI.
+
+
+4. В `app/models/interview.py` описаны:
+
+- `Interview` — собеседование пользователя;
+- `InterviewQuestion` — вопросы конкретного собеседования;
+- `Answer` — ответы пользователя.
+
+Для собеседования предусмотрен выбор ровно одного источника: профессии или вакансии. Это правило обеспечивается ограничением `interview_source_check`.
+
+Также предусмотрена проверка согласованности статуса и времени завершения собеседования (`interview_completion_check`).
+
+Модель `InterviewQuestion` хранит снимок текста вопроса, поэтому его содержимое сохраняется даже при удалении исходного вопроса из банка.
+
+Для одного вопроса собеседования допускается не более одного финального ответа. История оценок AI хранится отдельно в таблице `evaluations`.
+
+
+### Регистрация моделей
+
+Все SQLAlchemy-модели импортируются через файл `app/models/__init__.py`.
+Это позволяет централизованно регистрировать модели в `Base.metadata` и обеспечивает корректную настройку связей между ними.
+
+### Проверка моделей
+
+После создания моделей выполнена проверка конфигурации ORM:
+```bash
+python -c "from sqlalchemy.orm import configure_mappers; import app.models; configure_mappers(); print('All ORM models and relationships configured successfully')"
+```
+
+Проверка подтверждает, что SQLAlchemy успешно импортирует модели и настраивает связи между ними.
+
+
+### Проверка соответствия таблиц
+
+Дополнительно выполнена проверка соответствия SQLAlchemy-моделей таблицам PostgreSQL с использованием SQLAlchemy Inspector.
+```bash
+python -c "import app.models; from sqlalchemy import inspect; from app.database.base import Base; from app.database.sessions import engine; expected = set(Base.metadata.tables.keys()); actual = set(inspect(engine).get_table_names(schema='public')); print('ORM tables:', len(expected)); print('Database tables:', len(actual)); print('Missing in database:', sorted(expected - actual)); print('Missing in ORM:', sorted(actual - expected)); print('SUCCESS' if expected == actual else 'MISMATCH')"
+```
+
+Результат проверки:
+- Таблиц в ORM: 17.
+- Таблиц в PostgreSQL: 17.
+- Отсутствующие в PostgreSQL таблицы: нет.
+- Таблицы PostgreSQL без ORM-моделей: нет.
+
+Проверка выполнена без изменения структуры базы данных.
+
+### Проверка столбцов
+
+Выполнена проверка соответствия столбцов SQLAlchemy-моделей существующей базе данных PostgreSQL с использованием SQLAlchemy Inspector.
+```bash
+python -m scripts.inspect_schema
+```
+Результаты проверки:
+- Все 17 таблиц присутствуют в ORM и PostgreSQL.
+- Названия столбцов совпадают.
+- Типы данных соответствуют друг другу.
+- Признаки NULL/NOT NULL совпадают.
+
+Проверка выполнена без изменения структуры базы данных.
+
+### Проверка ограничений
+
+Для проверки соответствия ограничений SQLAlchemy-моделей структуре PostgreSQL выполнена инспекция ограничений с использованием SQLAlchemy Inspector.
+```bash
+python -m scripts.inspect_constraints
+```
+Проверены следующие типы ограничений:
+- PRIMARY KEY — первичные ключи;
+- FOREIGN KEY — внешние ключи и правила удаления связанных записей;
+- UNIQUE — ограничения уникальности;
+- CHECK — проверки допустимых значений и бизнес-правил.
+
+Результат проверки:
+- Первичные ключи ORM соответствуют PostgreSQL.
+- Внешние ключи и правила `ON DELETE` соответствуют PostgreSQL.
+- Ограничения уникальности соответствуют PostgreSQL.
+- CHECK-ограничения ORM соответствуют ограничениям PostgreSQL.
+
+Расхождений между SQLAlchemy-моделями и ограничениями существующей базы данных не обнаружено.
+
+## Проверка подключения бекенда к постгрес
+```bash
+python -m uvicorn app.main:app --reload
+```
