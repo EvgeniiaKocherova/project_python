@@ -1,4 +1,3 @@
-cat << 'EOF' > README.md
 # Frontend — Job Interview Platform
 
 Клиентская часть веб-платформы для подготовки к техническим и HR-собеседованиям с ИИ-оценкой ответов.
@@ -98,4 +97,4 @@ src/frontend/
 | Создание интервью | `POST /interviews` | `profession_id` **XOR** `vacancy_id`, `difficulty`, `experience_level`, `interview_mode`, `question_count` | Вызов `create_interview_with_questions()`, возврат `interview_id` и списка `interview_questions`. |
 | Отправка ответа | `POST /interview-questions/{id}/answer` | `answer_text` | Вызов `submit_answer()` -> запрос к LLM -> `save_evaluation()`, возврат объекта `Evaluation`. |
 | Завершение | `POST /interviews/{id}/complete` | — | Вызов `complete_interview()`, возврат записи из `reports` и начисленных баллов. |
-EOF
+
