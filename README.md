@@ -22,16 +22,16 @@
  
 ### Backend
 
-• Язык: Python 3.12
-• Фреймворк: FastAPI
-• ORM и миграции: SQLAlchemy 2.x, Psycopg, Alembic
-• Валидация и безопасность: Pydantic 2, PyJWT, pwdlib
-• Тестирование: pytest, Postman
+• Язык: Python 3.12  
+• Фреймворк: FastAPI  
+• ORM и миграции: SQLAlchemy 2.x, Psycopg, Alembic  
+• Валидация и безопасность: Pydantic 2, PyJWT, pwdlib  
+• Тестирование: pytest, Postman  
 
 ### База данных
-• СУБД: PostgreSQL (запуск в Docker)
-• Логика на стороне БД: хранимые процедуры, пользовательские функции, триггеры, ограничения целостности (CHECK, UNIQUE, FK)
-• ER-диаграмма: [Просмотреть диаграмму на сайте]( https://dbdiagram.io/d/database01-6b25ab46571207135abe0bc1)
+• СУБД: PostgreSQL (запуск в Docker)  
+• Логика на стороне БД: хранимые процедуры, пользовательские функции, триггеры, ограничения целостности (CHECK, UNIQUE, FK)  
+• ER-диаграмма: [Просмотреть диаграмму на сайте]( https://dbdiagram.io/d/database01-6b25ab46571207135abe0bc1)  
 
   
 
