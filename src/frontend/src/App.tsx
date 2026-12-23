@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Award, Briefcase, Home, LayoutDashboard, LogOut, PlayCircle, Target, User } from 'lucide-react';
 import {
@@ -13,6 +13,8 @@ import { InterviewPage } from './pages/InterviewPage';
 import { LandingPage } from './pages/LandingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { VacanciesPage } from './pages/VacanciesPage';
+import { getCurrentProfile, getCurrentUser, loginUser, registerUser, } from './api/auth';
+
 
 function Sidebar({
   isAuth,
@@ -24,6 +26,7 @@ function Sidebar({
   onLogout: () => void;
 }) {
   const location = useLocation();
+
   const isActive = (path: string) => location.pathname === path;
 
   const navItems = [
@@ -38,10 +41,14 @@ function Sidebar({
     <aside className="w-64 shrink-0 bg-panel border-r border-line min-h-screen flex flex-col justify-between p-3 select-none">
       <div className="space-y-4">
         <div className="px-2 py-1.5 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 font-semibold text-sm text-ink">
+          <Link
+            to="/"
+            className="flex items-center gap-2 font-semibold text-sm text-ink"
+          >
             <Target className="w-4 h-4 text-accent" />
             <span className="truncate">Interview Space</span>
           </Link>
+
           {isAuth && (
             <span className="inline-flex items-center gap-1 text-xs font-medium bg-white/70 text-ink px-2 py-0.5 rounded border border-line">
               <Award className="w-3.5 h-3.5 text-rose" />
@@ -55,6 +62,7 @@ function Sidebar({
             .filter((item) => item.public || isAuth)
             .map((item) => {
               const Icon = item.icon;
+
               return (
                 <Link
                   key={item.path}
@@ -77,9 +85,14 @@ function Sidebar({
         {isAuth ? (
           <div className="flex items-center justify-between px-2 py-1.5 text-sm">
             <div className="truncate">
-              <p className="font-medium text-ink truncate">{user.full_name}</p>
-              <p className="text-xs text-muted">{user.experience_level}</p>
+              <p className="font-medium text-ink truncate">
+                {user.full_name}
+              </p>
+              <p className="text-xs text-muted">
+                {user.experience_level}
+              </p>
             </div>
+
             <button
               onClick={onLogout}
               title="Выйти"
@@ -96,6 +109,7 @@ function Sidebar({
             >
               Войти
             </Link>
+
             <Link
               to="/register"
               className="block w-full text-center py-1.5 text-sm font-medium text-white bg-accent hover:opacity-90 rounded-md transition"
@@ -109,58 +123,135 @@ function Sidebar({
   );
 }
 
+
 export default function App() {
   const [isAuth, setIsAuth] = useState<boolean>(false);
+
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
+
   const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+
   const [vacancies, setVacancies] = useState<Vacancy[]>(INITIAL_VACANCIES);
-  const [transactions, setTransactions] = useState<PointTransaction[]>(INITIAL_TRANSACTIONS);
 
-  const handleLogin = (email: string) => {
-    setUser((prev) => ({
-      ...prev,
-      email,
-      total_points: prev.total_points + 10,
-    }));
-    setTransactions((prev) => [
-      { id: Date.now(), points: 10, reason: 'DAILY_LOGIN', created_at: 'Только что' },
-      ...prev,
-    ]);
-    setIsAuth(true);
+  const [transactions, setTransactions] =
+    useState<PointTransaction[]>(INITIAL_TRANSACTIONS);
+
+
+  // Проверяем сохранённый токен при запуске приложения.
+  useEffect(() => {
+  const checkAuth = async () => {
+    const token = localStorage.getItem('access_token');
+
+    if (!token) {
+      setIsAuthLoading(false);
+      return;
+    }
+
+    try {
+      const currentUser = await getCurrentUser(token);
+
+      if (!currentUser.is_active) {
+        localStorage.removeItem('access_token');
+        return;
+      }
+
+      const profile = await getCurrentProfile(token);
+
+      setUser({
+        ...profile,
+        email: currentUser.email,
+      });
+
+      setIsAuth(true);
+    } catch (error) {
+      console.error('Ошибка загрузки пользователя:', error);
+
+      if (
+        error instanceof Error &&
+        (
+          error.message.includes(': 401') ||
+          error.message.includes(': 403')
+        )
+      ) {
+        localStorage.removeItem('access_token');
+      }
+
+      setIsAuth(false);
+    } finally {
+      setIsAuthLoading(false);
+    }
   };
 
-  const handleRegister = (data: {
-    email: string;
-    full_name: string;
-    experience_level: UserProfile['experience_level'];
-    target_profession_id: number;
-  }) => {
-    setUser({
-      user_id: 2,
-      email: data.email,
-      full_name: data.full_name,
-      experience_level: data.experience_level,
-      target_profession_id: data.target_profession_id,
-      total_points: 10,
-      skills: [],
-      completed_interviews: 0,
-      avg_score: 0,
-    });
-    setTransactions([
-      { id: Date.now(), points: 10, reason: 'DAILY_LOGIN', created_at: 'Только что' },
-    ]);
-    setIsAuth(true);
-  };
+  checkAuth();
+}, []);
 
+
+  // Вход пользователя.
+  const handleLogin = async (email: string, password: string) => {
+  const result = await loginUser(email, password);
+
+  const currentUser = await getCurrentUser(result.access_token);
+  const profile = await getCurrentProfile(result.access_token);
+
+  setUser({
+    ...profile,
+    email: currentUser.email,
+  });
+
+  localStorage.setItem('access_token', result.access_token);
+  setIsAuth(true);
+};
+
+
+  // Регистрация пользователя.
+  const handleRegister = async (data: {
+  email: string;
+  password: string;
+  full_name: string;
+  experience_level: UserProfile['experience_level'];
+}) => {
+  await registerUser(data);
+
+  const auth = await loginUser(data.email, data.password);
+
+  const currentUser = await getCurrentUser(auth.access_token);
+  const profile = await getCurrentProfile(auth.access_token);
+
+  setUser({
+    ...profile,
+    email: currentUser.email,
+  });
+
+  localStorage.setItem('access_token', auth.access_token);
+
+  setTransactions([]);
+  setIsAuth(true);
+};
+
+  // Добавление вакансии.
   const handleAddVacancy = (v: Omit<Vacancy, 'id'>) => {
-    setVacancies((prev) => [{ ...v, id: Date.now() }, ...prev]);
+    setVacancies((prev) => [
+      { ...v, id: Date.now() },
+      ...prev,
+    ]);
   };
 
-  const handleInterviewComplete = (pointsAwarded: number, score: number) => {
+
+  // Обработка завершённого собеседования.
+  const handleInterviewComplete = (
+    pointsAwarded: number,
+    score: number
+  ) => {
     setUser((prev) => {
       const totalCount = prev.completed_interviews + 1;
+
       const newAvg = Number(
-        ((prev.avg_score * prev.completed_interviews + score) / totalCount).toFixed(2)
+        (
+          (prev.avg_score * prev.completed_interviews + score) /
+          totalCount
+        ).toFixed(2)
       );
+
       return {
         ...prev,
         total_points: prev.total_points + pointsAwarded,
@@ -168,57 +259,118 @@ export default function App() {
         avg_score: newAvg,
       };
     });
+
     setTransactions((prev) => [
-      { id: Date.now(), points: pointsAwarded, reason: 'INTERVIEW_COMPLETED', created_at: 'Только что' },
+      {
+        id: Date.now(),
+        points: pointsAwarded,
+        reason: 'INTERVIEW_COMPLETED',
+        created_at: 'Только что',
+      },
       ...prev,
     ]);
   };
 
+
+  // Выход из аккаунта.
+  const handleLogout = () => {
+    localStorage.removeItem('access_token');
+    setIsAuth(false);
+    setUser(INITIAL_USER);
+  };
+
+
+  // Пока проверяем токен, не показываем страницы авторизации.
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-canvas text-ink flex items-center justify-center">
+        <p className="text-muted">
+          Проверяем авторизацию...
+        </p>
+      </div>
+    );
+  }
+
+
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-canvas text-ink flex">
-        <Sidebar isAuth={isAuth} user={user} onLogout={() => setIsAuth(false)} />
+        <Sidebar
+          isAuth={isAuth}
+          user={user}
+          onLogout={handleLogout}
+        />
 
         <main className="flex-1 min-w-0 overflow-y-auto">
           <Routes>
-            <Route path="/" element={<LandingPage isAuth={isAuth} />} />
-            <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
-            <Route path="/register" element={<RegisterPage onRegister={handleRegister} />} />
+            <Route
+              path="/"
+              element={<LandingPage isAuth={isAuth} />}
+            />
+
+            <Route
+              path="/login"
+              element={<LoginPage onLogin={handleLogin} />}
+            />
+
+            <Route
+              path="/register"
+              element={<RegisterPage onRegister={handleRegister} />}
+            />
+
             <Route
               path="/dashboard"
               element={
                 isAuth ? (
-                  <DashboardPage user={user} vacancies={vacancies} transactions={transactions} />
+                  <DashboardPage
+                    user={user}
+                    vacancies={vacancies}
+                    transactions={transactions}
+                  />
                 ) : (
                   <Navigate to="/login" />
                 )
               }
             />
+
             <Route
               path="/interview"
               element={
                 isAuth ? (
-                  <InterviewPage user={user} onComplete={handleInterviewComplete} />
+                  <InterviewPage
+                    user={user}
+                    onComplete={handleInterviewComplete}
+                  />
                 ) : (
                   <Navigate to="/login" />
                 )
               }
             />
+
             <Route
               path="/vacancies"
               element={
                 isAuth ? (
-                  <VacanciesPage vacancies={vacancies} onAddVacancy={handleAddVacancy} />
+                  <VacanciesPage
+                    vacancies={vacancies}
+                    onAddVacancy={handleAddVacancy}
+                  />
                 ) : (
                   <Navigate to="/login" />
                 )
               }
             />
+
             <Route
               path="/profile"
               element={
                 isAuth ? (
-                  <ProfilePage user={user} onUpdateUser={(patch) => setUser({ ...user, ...patch })} />
+                  <ProfilePage
+                    user={user}
+                    onUpdateUser={(patch) =>
+                      setUser((prev) => ({ ...prev, ...patch }))
+                    }
+                  />
                 ) : (
                   <Navigate to="/login" />
                 )

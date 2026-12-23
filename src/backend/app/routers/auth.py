@@ -1,3 +1,4 @@
+
 import jwt
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -11,8 +12,9 @@ from app.core.security import (
     verify_password,
 )
 from app.database.sessions import get_db
-from app.models.user import User
+from app.models.user import User, UserProfile
 from app.schemas.auth import (
+    ProfileResponse,
     TokenResponse,
     UserLogin,
     UserRegister,
@@ -149,6 +151,31 @@ def get_current_user(
 def get_me(
     current_user: User = Depends(get_current_user),
 ):
-    """Возвращает информацию о текущем пользователе."""
+    """Возвращает основную информацию о текущем пользователе."""
 
     return current_user
+
+
+@router.get(
+    "/profile",
+    response_model=ProfileResponse,
+)
+def get_my_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Возвращает профиль текущего авторизованного пользователя."""
+
+    profile = db.scalar(
+        select(UserProfile).where(
+            UserProfile.user_id == current_user.id
+        )
+    )
+
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Профиль пользователя не найден.",
+        )
+
+    return profile
