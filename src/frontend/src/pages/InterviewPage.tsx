@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import {
-  completeInterview,
-  createInterview,
-  submitAndEvaluateAnswer,
-} from '../api/mockApi';
+  apiCompleteInterview,
+  apiStartInterview,
+  apiSubmitAnswer,
+} from '../api/realApi';
 import type {
   Difficulty,
   ExperienceLevel,
@@ -31,53 +31,81 @@ export function InterviewPage({ user, onComplete }: Props) {
   const [mode, setMode] = useState<InterviewMode>('MIXED');
   const [questionCount, setQuestionCount] = useState<number>(3);
 
+  const [interviewId, setInterviewId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answerDraft, setAnswerDraft] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
   const [report, setReport] = useState<Report | null>(null);
 
   const handleStart = async () => {
     setLoading(true);
-    const res = await createInterview({
-      profession_id: sourceType === 'PROFESSION' ? professionId : null,
-      vacancy_id: sourceType === 'VACANCY' ? vacancyId : null,
-      difficulty,
-      experience_level: experienceLevel,
-      interview_mode: mode,
-      question_count: questionCount,
-    });
-    setQuestions(res);
-    setCurrentIdx(0);
-    setAnswerDraft('');
-    setLoading(false);
-    setStep('ACTIVE');
+    setError('');
+    try {
+      const data = await apiStartInterview({
+        profession_id: sourceType === 'PROFESSION' ? professionId : null,
+        vacancy_id: sourceType === 'VACANCY' ? vacancyId : null,
+        difficulty,
+        experience_level: experienceLevel,
+        interview_mode: mode,
+        question_count: questionCount,
+      });
+      setInterviewId(data.interview_id);
+      setQuestions(data.questions);
+      setCurrentIdx(0);
+      setAnswerDraft('');
+      setStep('ACTIVE');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось создать собеседование');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmitAnswer = async () => {
     if (!answerDraft.trim()) return;
     setLoading(true);
-    const q = questions[currentIdx];
-    const evaluation = await submitAndEvaluateAnswer(q.id, answerDraft);
-    const updated = [...questions];
-    updated[currentIdx] = { ...q, answer_text: answerDraft, evaluation };
-    setQuestions(updated);
-    setLoading(false);
+    setError('');
+    try {
+      const q = questions[currentIdx];
+      const evaluation = await apiSubmitAnswer(q.id, answerDraft);
+      const updated = [...questions];
+      updated[currentIdx] = { ...q, answer_text: answerDraft, evaluation };
+      setQuestions(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка при проверке ответа');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleFinish = async () => {
+    if (!interviewId) return;
     setLoading(true);
-    const res = await completeInterview(questions);
-    setReport(res);
-    onComplete(res.points_awarded, res.overall_score);
-    setLoading(false);
-    setStep('REPORT');
+    setError('');
+    try {
+      const res = await apiCompleteInterview(interviewId);
+      setReport(res);
+      onComplete(res.points_awarded, res.overall_score);
+      setStep('REPORT');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось завершить собеседование');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const allAnswered = questions.length > 0 && questions.every((q) => Boolean(q.evaluation));
 
   return (
-    <div className="max-w-3xl mx-auto">
+    <div className="max-w-3xl mx-auto px-6">
+      {error && (
+        <div className="mt-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+
       {step === 'SETUP' && (
         <SetupScreen
           sourceType={sourceType}
