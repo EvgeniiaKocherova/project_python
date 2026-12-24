@@ -1,9 +1,8 @@
-
 import jwt
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.security import (
@@ -100,7 +99,21 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Аккаунт неактивен.",
         )
+    
+    try:
+        db.execute(
+            text("CALL register_daily_activity(:user_id, :activity_type)"),
+            {
+                "user_id": user.id,
+                "activity_type": "LOGIN",
+            },
+        )
+        db.commit()
 
+    except Exception:
+        db.rollback()
+        raise
+    
     access_token = create_access_token(subject=str(user.id))
 
     return TokenResponse(access_token=access_token)

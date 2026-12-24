@@ -1,19 +1,50 @@
+
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Award, Briefcase, Home, LayoutDashboard, LogOut, PlayCircle, Target, User } from 'lucide-react';
 import {
-  INITIAL_TRANSACTIONS,
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
+import {
+  Award,
+  Briefcase,
+  Home,
+  LayoutDashboard,
+  LogOut,
+  PlayCircle,
+  Target,
+  User,
+} from 'lucide-react';
+
+import {
   INITIAL_USER,
   INITIAL_VACANCIES,
 } from './api/mockApi';
-import type { PointTransaction, UserProfile, Vacancy } from './types/database';
+
+import { getPointsHistory } from './api/points';
+
+import type {
+  PointTransaction,
+  UserProfile,
+  Vacancy,
+} from './types/database';
+
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { DashboardPage } from './pages/DashboardPage';
 import { InterviewPage } from './pages/InterviewPage';
 import { LandingPage } from './pages/LandingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { VacanciesPage } from './pages/VacanciesPage';
-import { getCurrentProfile, getCurrentUser, loginUser, registerUser, } from './api/auth';
+
+import {
+  getCurrentProfile,
+  getCurrentUser,
+  loginUser,
+  registerUser,
+} from './api/auth';
 
 
 function Sidebar({
@@ -27,7 +58,8 @@ function Sidebar({
 }) {
   const location = useLocation();
 
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) =>
+    location.pathname === path;
 
   const navItems = [
     { path: '/', label: 'Главная', icon: Home, public: true },
@@ -126,107 +158,131 @@ function Sidebar({
 
 export default function App() {
   const [isAuth, setIsAuth] = useState<boolean>(false);
-
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
 
   const [user, setUser] = useState<UserProfile>(INITIAL_USER);
 
-  const [vacancies, setVacancies] = useState<Vacancy[]>(INITIAL_VACANCIES);
+  const [vacancies, setVacancies] =
+    useState<Vacancy[]>(INITIAL_VACANCIES);
 
+  // История начислений загружается из PostgreSQL через API.
   const [transactions, setTransactions] =
-    useState<PointTransaction[]>(INITIAL_TRANSACTIONS);
+    useState<PointTransaction[]>([]);
+
+
+  // Загружаем историю начислений текущего пользователя.
+  const loadPointsHistory = async (token: string) => {
+    try {
+      const history = await getPointsHistory(token);
+      setTransactions(history);
+    } catch (error) {
+      console.error('Ошибка загрузки истории баллов:', error);
+      setTransactions([]);
+    }
+  };
 
 
   // Проверяем сохранённый токен при запуске приложения.
   useEffect(() => {
-  const checkAuth = async () => {
-    const token = localStorage.getItem('access_token');
+    const checkAuth = async () => {
+      const token = localStorage.getItem('access_token');
 
-    if (!token) {
-      setIsAuthLoading(false);
-      return;
-    }
-
-    try {
-      const currentUser = await getCurrentUser(token);
-
-      if (!currentUser.is_active) {
-        localStorage.removeItem('access_token');
+      if (!token) {
+        setIsAuthLoading(false);
         return;
       }
 
-      const profile = await getCurrentProfile(token);
+      try {
+        const currentUser = await getCurrentUser(token);
 
-      setUser({
-        ...profile,
-        email: currentUser.email,
-      });
+        if (!currentUser.is_active) {
+          localStorage.removeItem('access_token');
+          return;
+        }
 
-      setIsAuth(true);
-    } catch (error) {
-      console.error('Ошибка загрузки пользователя:', error);
+        const profile = await getCurrentProfile(token);
 
-      if (
-        error instanceof Error &&
-        (
-          error.message.includes(': 401') ||
-          error.message.includes(': 403')
-        )
-      ) {
-        localStorage.removeItem('access_token');
+        setUser({
+          ...profile,
+          email: currentUser.email,
+        });
+
+        await loadPointsHistory(token);
+
+        setIsAuth(true);
+      } catch (error) {
+        console.error('Ошибка загрузки пользователя:', error);
+
+        if (
+          error instanceof Error &&
+          (
+            error.message.includes(': 401') ||
+            error.message.includes(': 403')
+          )
+        ) {
+          localStorage.removeItem('access_token');
+        }
+
+        setIsAuth(false);
+        setTransactions([]);
+      } finally {
+        setIsAuthLoading(false);
       }
+    };
 
-      setIsAuth(false);
-    } finally {
-      setIsAuthLoading(false);
-    }
-  };
-
-  checkAuth();
-}, []);
+    checkAuth();
+  }, []);
 
 
   // Вход пользователя.
-  const handleLogin = async (email: string, password: string) => {
-  const result = await loginUser(email, password);
+  const handleLogin = async (
+    email: string,
+    password: string
+  ) => {
+    const result = await loginUser(email, password);
 
-  const currentUser = await getCurrentUser(result.access_token);
-  const profile = await getCurrentProfile(result.access_token);
+    const currentUser = await getCurrentUser(result.access_token);
+    const profile = await getCurrentProfile(result.access_token);
 
-  setUser({
-    ...profile,
-    email: currentUser.email,
-  });
+    setUser({
+      ...profile,
+      email: currentUser.email,
+    });
 
-  localStorage.setItem('access_token', result.access_token);
-  setIsAuth(true);
-};
+    localStorage.setItem('access_token', result.access_token);
+
+    await loadPointsHistory(result.access_token);
+
+    setIsAuth(true);
+  };
 
 
   // Регистрация пользователя.
   const handleRegister = async (data: {
-  email: string;
-  password: string;
-  full_name: string;
-  experience_level: UserProfile['experience_level'];
-}) => {
-  await registerUser(data);
+    email: string;
+    password: string;
+    full_name: string;
+    experience_level: UserProfile['experience_level'];
+  }) => {
+    await registerUser(data);
 
-  const auth = await loginUser(data.email, data.password);
+    const auth = await loginUser(data.email, data.password);
 
-  const currentUser = await getCurrentUser(auth.access_token);
-  const profile = await getCurrentProfile(auth.access_token);
+    const currentUser = await getCurrentUser(auth.access_token);
+    const profile = await getCurrentProfile(auth.access_token);
 
-  setUser({
-    ...profile,
-    email: currentUser.email,
-  });
+    setUser({
+      ...profile,
+      email: currentUser.email,
+    });
 
-  localStorage.setItem('access_token', auth.access_token);
+    localStorage.setItem('access_token', auth.access_token);
 
-  setTransactions([]);
-  setIsAuth(true);
-};
+    await loadPointsHistory(auth.access_token);
+
+    setIsAuth(true);
+  };
+
 
   // Добавление вакансии.
   const handleAddVacancy = (v: Omit<Vacancy, 'id'>) => {
@@ -259,24 +315,16 @@ export default function App() {
         avg_score: newAvg,
       };
     });
-
-    setTransactions((prev) => [
-      {
-        id: Date.now(),
-        points: pointsAwarded,
-        reason: 'INTERVIEW_COMPLETED',
-        created_at: 'Только что',
-      },
-      ...prev,
-    ]);
   };
 
 
   // Выход из аккаунта.
   const handleLogout = () => {
     localStorage.removeItem('access_token');
+
     setIsAuth(false);
     setUser(INITIAL_USER);
+    setTransactions([]);
   };
 
 
