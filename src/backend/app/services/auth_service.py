@@ -9,28 +9,23 @@ from app.schemas.auth import UserRegister
 
 
 class EmailAlreadyRegisteredError(Exception):
-    """Пользователь с таким email уже существует."""
+    "Пользователь с таким email уже существует."
 
 
 class ProfessionNotFoundError(Exception):
-    """Указанная профессия не найдена."""
+    "Указанная профессия не найдена."
 
 
 class RegistrationConflictError(Exception):
-    """Не удалось выполнить регистрацию из-за конфликта в БД."""
+    "Не удалось выполнить регистрацию из-за конфликта в БД."
 
 
 def register_user(
     db: Session,
     user_data: UserRegister,
 ) -> tuple[User, UserProfile]:
-    """
-    Регистрирует пользователя и создаёт его профиль.
+    "Регистрирует пользователя и создаёт его профиль. Обе записи сохраняются в одной транзакции."
 
-    Обе записи сохраняются в одной транзакции.
-    """
-
-    # 1. Проверяем, занят ли email.
     existing_user = db.scalar(
         select(User).where(User.email == str(user_data.email))
     )
@@ -38,7 +33,6 @@ def register_user(
     if existing_user is not None:
         raise EmailAlreadyRegisteredError
 
-    # 2. Проверяем существование выбранной профессии.
     if user_data.target_profession_id is not None:
         profession = db.get(
             Profession,
@@ -48,7 +42,6 @@ def register_user(
         if profession is None:
             raise ProfessionNotFoundError
 
-    # 3. Создаём пользователя.
     user = User(
         email=str(user_data.email),
         password_hash=hash_password(user_data.password),
@@ -57,12 +50,9 @@ def register_user(
 
     try:
         db.add(user)
-
-        # Получаем сгенерированный user.id,
-        # не завершая транзакцию.
+        # Получаем сгенерированный user.id, не завершая транзакцию.
         db.flush()
 
-        # 4. Создаём профиль пользователя.
         profile = UserProfile(
             user_id=user.id,
             full_name=user_data.full_name,
@@ -72,7 +62,7 @@ def register_user(
 
         db.add(profile)
 
-        # 5. Сохраняем пользователя и профиль.
+        #  Сохраняем пользователя и профиль.
         db.commit()
 
         db.refresh(user)
@@ -82,9 +72,7 @@ def register_user(
 
     except IntegrityError as error:
         db.rollback()
-
-        # Повторно проверяем email на случай,
-        # если другой запрос зарегистрировал его одновременно.
+        # Повторно проверяем email на случай, если другой запрос зарегистрировал его одновременно.
         existing_user = db.scalar(
             select(User).where(User.email == str(user_data.email))
         )
