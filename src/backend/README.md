@@ -307,20 +307,37 @@ Pydantic-схемы располагаются в `app/schemas/` и отвеча
 uvicorn app.main:app --reload
 ```
 
+## 10. Реализованные REST API роутеры
 
+Все роутеры располагаются в `app/routers/` и подключаются в `app/main.py` с настроенным `CORSMiddleware` для работы с фронтендом (`http://localhost:5173`).
 
+| Файл роутера | Префикс / Эндпоинты | Назначение |
+|---|---|---|
+| `health.py` | `GET /health` | Проверка работоспособности сервера и соединения с PostgreSQL. |
+| `auth.py` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `GET /auth/profile` | Регистрация, авторизация с выдачей JWT, вызов процедуры `register_daily_activity` при входе, получение данных аккаунта и профиля. |
+| `points.py` | `GET /points/...` | Получение истории начисления и списания баллов пользователя из таблицы `point_transactions`. |
+| `interviews.py` | `POST /interviews`, `POST /interviews/questions/{id}/answer`, `POST /interviews/{id}/complete` | Полный цикл проведения собеседования с вызовами хранимых процедур БД и генерацией/оценкой через ИИ. |
 
+---
 
+## 11. Интеграция с ИИ-сервисом (LLM)
 
+В модуле `app/routers/interviews.py` реализована интеграция с языковой моделью через OpenAI-совместимый SDK (`openai`):
 
+1. **Генерация вопросов (`POST /interviews`):**
+   * Вызывается хранимая процедура `CALL create_interview_with_questions(...)` для создания сессии в PostgreSQL.
+   * Нейросеть генерирует набор уникальных вопросов под выбранный уровень (`JUNIOR`/`MIDDLE`/`SENIOR`), сложность (`EASY`/`MEDIUM`/`HARD`) и формат (`HARD`/`SOFT`/`MIXED`), обновляя текст вопросов в `interview_questions`.
+2. **Оценка ответов (`POST /interviews/questions/{id}/answer`):**
+   * Ответ сохраняется через процедуру `CALL submit_answer(...)`.
+   * LLM анализирует ответ кандидата и возвращает структурированный JSON (`score`, `correctness`, `completeness`, `clarity`, `feedback`, `strengths`, `weaknesses`).
+   * Результат записывается в таблицу `evaluations` через процедуру `CALL save_evaluation(...)`.
+3. **Завершение интервью (`POST /interviews/{id}/complete`):**
+   * Вызывается процедура `CALL complete_interview(...)`, которая рассчитывает итоговый балл, формирует запись в `reports` и начисляет бонусные баллы на баланс пользователя.
 
+### Дополнительные переменные в `.env` для работы ИИ
 
-
-
-
-
-
-
-
-
-
+```env
+LLM_API_KEY=ваш_ключ_api
+LLM_BASE_URL=https://pollinations.ai
+LLM_MODEL=openai/gpt-5.4-nano
+```
