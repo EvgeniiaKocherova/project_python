@@ -1,12 +1,5 @@
--- ============================================================
--- 06 Job Interview Platform — триггеры
--- Важно: баллы за завершение интервью начисляет только процедура
--- complete_interview(). Здесь повторного начисления за интервью нет.
--- ============================================================
-
 BEGIN;
 
--- 1. Универсальная функция автоматического обновления updated_at
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -35,8 +28,6 @@ BEFORE UPDATE ON vacancies
 FOR EACH ROW
 EXECUTE FUNCTION update_updated_at_column();
 
--- 2. При создании интервью фиксируем активность пользователя.
--- UNIQUE(user_id, activity_date, activity_type) не допускает дублей за день.
 CREATE OR REPLACE FUNCTION log_interview_activity()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -56,8 +47,6 @@ AFTER INSERT ON interviews
 FOR EACH ROW
 EXECUTE FUNCTION log_interview_activity();
 
--- 3. Начисление 10 баллов за первую регистрацию LOGIN за день.
--- Триггер запускается только если строка daily_activity действительно вставлена.
 CREATE OR REPLACE FUNCTION award_login_points()
 RETURNS TRIGGER
 LANGUAGE plpgsql

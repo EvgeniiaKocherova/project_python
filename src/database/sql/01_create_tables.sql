@@ -1,11 +1,5 @@
--- ============================================================
--- 01 Job Interview Platform — схема PostgreSQL
--- Версия: согласованная схема с M:N профессии-вопросы
--- ============================================================
-
 BEGIN;
 
--- 1. Пользователи (стартово при регистрации)
 CREATE TABLE users (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email         VARCHAR(255) NOT NULL UNIQUE,
@@ -14,14 +8,12 @@ CREATE TABLE users (
     is_active     BOOLEAN NOT NULL DEFAULT TRUE
 );
 
--- 2. Справочник профессий
 CREATE TABLE professions (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name        VARCHAR(200) NOT NULL UNIQUE,
     description TEXT NOT NULL
 );
 
--- 3. Hard/Soft Skills
 CREATE TABLE skills (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name        VARCHAR(100) NOT NULL UNIQUE,
@@ -30,7 +22,6 @@ CREATE TABLE skills (
     description TEXT
 );
 
--- 4. Профиль: 1:1
 CREATE TABLE user_profiles (
     user_id             BIGINT PRIMARY KEY
         REFERENCES users(id) ON DELETE CASCADE,
@@ -44,7 +35,6 @@ CREATE TABLE user_profiles (
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 5. Навыки пользователя (M:N users-skills)
 CREATE TABLE user_skills (
     user_id     BIGINT NOT NULL
         REFERENCES users(id) ON DELETE CASCADE,
@@ -53,7 +43,6 @@ CREATE TABLE user_skills (
     PRIMARY KEY (user_id, skill_id)
 );
 
--- 6. Общий банк вопросов (без профессий)
 CREATE TABLE questions (
     id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     question_text   TEXT NOT NULL,
@@ -67,7 +56,6 @@ CREATE TABLE questions (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 7. Профессии-вопросы (M:N)
 CREATE TABLE profession_questions (
     profession_id   BIGINT NOT NULL
         REFERENCES professions(id) ON DELETE CASCADE,
@@ -76,7 +64,6 @@ CREATE TABLE profession_questions (
     PRIMARY KEY (profession_id, question_id)
 );
 
--- 8. Вопросы-навыки (M:N)
 CREATE TABLE question_skills (
     question_id     BIGINT NOT NULL
         REFERENCES questions(id) ON DELETE CASCADE,
@@ -85,7 +72,6 @@ CREATE TABLE question_skills (
     PRIMARY KEY (question_id, skill_id)
 );
 
--- 9. Вакансии пользователей
 CREATE TABLE vacancies (
     id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id         BIGINT NOT NULL
@@ -100,7 +86,6 @@ CREATE TABLE vacancies (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 10. Навыки, извлечённые из вакансии (M:N)
 CREATE TABLE vacancy_skills (
     vacancy_id          BIGINT NOT NULL
         REFERENCES vacancies(id) ON DELETE CASCADE,
@@ -114,7 +99,6 @@ CREATE TABLE vacancy_skills (
     PRIMARY KEY (vacancy_id, skill_id)
 );
 
--- 11. Интервью: ровно один источник — профессия ИЛИ вакансия
 CREATE TABLE interviews (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id             BIGINT NOT NULL
@@ -145,21 +129,19 @@ CREATE TABLE interviews (
     )
 );
 
--- 12. Вопросы конкретного интервью
 CREATE TABLE interview_questions (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     interview_id        BIGINT NOT NULL
         REFERENCES interviews(id) ON DELETE CASCADE,
     question_id         BIGINT
         REFERENCES questions(id) ON DELETE SET NULL,
-    question_text       TEXT NOT NULL,                -- снимок текста на момент интервью
+    question_text       TEXT NOT NULL,                
     question_order      INTEGER NOT NULL CHECK (question_order > 0),
     question_type       VARCHAR(20) NOT NULL
         CHECK (question_type IN ('HARD', 'SOFT')),
     UNIQUE (interview_id, question_order)
 );
 
--- 13. Один финальный ответ на один вопрос конкретного интервью
 CREATE TABLE answers (
     id                      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     interview_question_id   BIGINT NOT NULL UNIQUE
@@ -168,7 +150,6 @@ CREATE TABLE answers (
     answered_at             TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 14. Оценки AI (история 1:N)
 CREATE TABLE evaluations (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     answer_id           BIGINT NOT NULL
@@ -186,7 +167,6 @@ CREATE TABLE evaluations (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 15. Итоговый отчёт: не более одного отчёта на интервью
 CREATE TABLE reports (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     interview_id        BIGINT NOT NULL UNIQUE
@@ -199,7 +179,6 @@ CREATE TABLE reports (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- 16. Ежедневная активность
 CREATE TABLE daily_activity (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id             BIGINT NOT NULL
@@ -211,7 +190,6 @@ CREATE TABLE daily_activity (
     UNIQUE (user_id, activity_date, activity_type)
 );
 
--- 17. История начисления/списания баллов
 CREATE TABLE point_transactions (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id             BIGINT NOT NULL
@@ -221,7 +199,6 @@ CREATE TABLE point_transactions (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Индексы для часто используемых FK и условий поиска
 CREATE INDEX idx_user_profiles_target_profession
     ON user_profiles(target_profession_id);
 CREATE INDEX idx_user_skills_skill_id

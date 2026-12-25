@@ -1,10 +1,5 @@
--- ============================================================
--- 05 Job Interview Platform — пользовательские функции
--- ============================================================
-
 BEGIN;
 
--- 1. Средний итоговый балл пользователя по завершённым интервью
 CREATE OR REPLACE FUNCTION get_user_avg_score(p_user_id BIGINT)
 RETURNS NUMERIC(4, 2)
 LANGUAGE plpgsql
@@ -23,9 +18,7 @@ BEGIN
     RETURN COALESCE(v_avg_score, 0.00);
 END;
 $$;
--- Пример: SELECT get_user_avg_score(1);
 
--- 2. Количество завершённых интервью пользователя
 CREATE OR REPLACE FUNCTION get_user_completed_interviews(p_user_id BIGINT)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -43,9 +36,7 @@ BEGIN
     RETURN v_count;
 END;
 $$;
--- Пример: SELECT get_user_completed_interviews(1);
 
--- 3. Текущий баланс пользователя по журналу транзакций
 CREATE OR REPLACE FUNCTION get_user_points(p_user_id BIGINT)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -62,9 +53,7 @@ BEGIN
     RETURN v_total;
 END;
 $$;
--- Пример: SELECT get_user_points(1);
 
--- 4. Названия навыков пользователя в виде массива TEXT[]
 CREATE OR REPLACE FUNCTION get_user_skill_names(p_user_id BIGINT)
 RETURNS TEXT[]
 LANGUAGE plpgsql
@@ -82,10 +71,7 @@ BEGIN
     RETURN COALESCE(v_skill_names, ARRAY[]::TEXT[]);
 END;
 $$;
--- Пример: SELECT get_user_skill_names(1);
 
--- 5. Количество вопросов, связанных с профессией.
--- Связь профессий и вопросов реализована через profession_questions (M:N).
 CREATE OR REPLACE FUNCTION count_questions_by_profession(
     p_profession_id BIGINT,
     p_difficulty VARCHAR(20) DEFAULT NULL,
@@ -109,11 +95,7 @@ BEGIN
     RETURN v_count;
 END;
 $$;
--- Примеры:
--- SELECT count_questions_by_profession(1, 'MEDIUM', 'HARD');
--- SELECT count_questions_by_profession(1);
 
--- 6. Сводная статистика интервью пользователя
 CREATE OR REPLACE FUNCTION get_user_interview_stats(p_user_id BIGINT)
 RETURNS TABLE (
     total_interviews BIGINT,
@@ -138,9 +120,7 @@ BEGIN
     WHERE i.user_id = p_user_id;
 END;
 $$;
--- Пример: SELECT * FROM get_user_interview_stats(1);
 
--- 7. Проверить, есть ли у пользователя навык с указанным названием
 CREATE OR REPLACE FUNCTION user_has_skill(
     p_user_id BIGINT,
     p_skill_name VARCHAR
@@ -157,11 +137,7 @@ AS $$
           AND LOWER(s.name) = LOWER(p_skill_name)
     );
 $$;
--- Пример: SELECT user_has_skill(1, 'Python');
 
--- 8. Собрать слабые стороны пользователя по последним оценкам ответов.
--- Исторические повторные оценки одного ответа не дублируют результат:
--- для каждого answer_id берётся последняя оценка.
 CREATE OR REPLACE FUNCTION get_user_weaknesses(p_user_id BIGINT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -195,6 +171,5 @@ BEGIN
     RETURN v_result;
 END;
 $$;
--- Пример: SELECT get_user_weaknesses(1);
 
 COMMIT;

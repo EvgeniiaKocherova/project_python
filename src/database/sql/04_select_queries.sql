@@ -1,13 +1,5 @@
--- ============================================================
--- 04 Job Interview Platform — сложные SELECT-запросы
--- ============================================================
 
--- ============================================================
--- 1. JOIN-запросы
--- ============================================================
-
--- 1.1. Полная информация об интервью пользователя с вопросами,
--- ответами и последней оценкой каждого ответа
+-- Полная информация об интервью пользователя с вопросами, ответами и последней оценкой каждого ответа
 SELECT i.id AS interview_id,
        i.status,
        i.difficulty,
@@ -40,7 +32,7 @@ LEFT JOIN LATERAL (
 WHERE u.email = 'alice@example.com'
 ORDER BY i.id, iq.question_order;
 
--- 1.2. Все вопросы профессии и навыки, которые они проверяют
+-- Все вопросы профессии и навыки, которые они проверяют
 SELECT p.name AS profession_name,
        q.id AS question_id,
        q.question_text,
@@ -56,7 +48,7 @@ WHERE p.name = 'Backend Developer'
 GROUP BY p.name, q.id, q.question_text, q.difficulty, q.question_type
 ORDER BY q.difficulty, q.id;
 
--- 1.3. Вакансия с полным набором навыков и типом требования
+-- Вакансия с полным набором навыков и типом требования
 SELECT v.id AS vacancy_id,
        v.title,
        v.company_name,
@@ -71,11 +63,7 @@ JOIN skills s ON s.id = vs.skill_id
 WHERE u.email = 'alice@example.com'
 ORDER BY vs.requirement_type, vs.importance DESC, s.name;
 
--- ============================================================
--- 2. Подзапросы (вложенные SELECT)
--- ============================================================
-
--- 2.1. Пользователи, у которых балл хотя бы одного отчёта выше среднего
+-- Пользователи, у которых балл хотя бы одного отчёта выше среднего
 SELECT up.full_name,
        u.email,
        r.overall_score
@@ -86,8 +74,7 @@ JOIN reports r ON r.interview_id = i.id
 WHERE r.overall_score > (SELECT AVG(overall_score) FROM reports)
 ORDER BY r.overall_score DESC;
 
--- 2.2. Вопросы с наивысшей средней оценкой.
--- При наличии истории берём последнюю оценку каждого ответа, а не все версии.
+-- Вопросы с наивысшей средней оценкой.
 WITH latest_evaluations AS (
     SELECT DISTINCT ON (e.answer_id)
            e.answer_id, e.score, e.id, e.created_at
@@ -107,7 +94,7 @@ GROUP BY q.id, q.question_text, q.difficulty
 HAVING COUNT(le.answer_id) >= 1
 ORDER BY avg_score DESC, evaluated_answer_count DESC;
 
--- 2.3. Навыки, которыми владеет большинство пользователей целевой профессии
+-- Навыки, которыми владеет большинство пользователей целевой профессии
 SELECT s.name AS skill_name,
        COUNT(DISTINCT us.user_id) AS user_count
 FROM skills s
@@ -123,11 +110,7 @@ HAVING COUNT(DISTINCT us.user_id) > (
 )
 ORDER BY user_count DESC, s.name;
 
--- ============================================================
--- 3. Агрегация
--- ============================================================
-
--- 3.1. Статистика интервью всех пользователей, включая тех, кто ещё не проходил интервью
+-- Статистика интервью всех пользователей, включая тех, кто ещё не проходил интервью
 SELECT u.email,
        COUNT(i.id) AS total_interviews,
        COUNT(i.id) FILTER (WHERE i.status = 'COMPLETED') AS completed,
@@ -140,7 +123,7 @@ LEFT JOIN reports r ON r.interview_id = i.id
 GROUP BY u.id, u.email
 ORDER BY total_interviews DESC, u.email;
 
--- 3.2. Средняя последняя оценка по типам вопросов (HARD/SOFT)
+-- Средняя последняя оценка по типам вопросов (HARD/SOFT)
 WITH latest_evaluations AS (
     SELECT DISTINCT ON (e.answer_id)
            e.answer_id, e.score, e.correctness, e.completeness, e.clarity
@@ -159,7 +142,7 @@ JOIN latest_evaluations le ON le.answer_id = a.id
 GROUP BY iq.question_type
 ORDER BY iq.question_type;
 
--- 3.3. Распределение вопросов по сложности для каждой профессии (M:N)
+-- Распределение вопросов по сложности для каждой профессии
 SELECT p.name AS profession,
        q.difficulty,
        COUNT(DISTINCT q.id) AS question_count
@@ -169,7 +152,7 @@ JOIN questions q ON q.id = pq.question_id
 GROUP BY p.id, p.name, q.difficulty
 ORDER BY p.name, q.difficulty;
 
--- 3.4. Количество баллов, набранных пользователями за последние 30 дней
+--Количество баллов, набранных пользователями за последние 30 дней
 SELECT u.email,
        COALESCE(SUM(pt.points), 0) AS points_in_period,
        COUNT(pt.id) AS transactions_count,
@@ -181,12 +164,7 @@ LEFT JOIN point_transactions pt
 GROUP BY u.id, u.email
 ORDER BY points_in_period DESC, u.email;
 
--- ============================================================
--- 4. WHERE с условиями
--- ============================================================
-
--- 4.1. Вопросы для подготовки по конкретной вакансии:
--- выбираются вопросы, связанные с навыками этой вакансии.
+-- Вопросы для подготовки по конкретной вакансии
 SELECT DISTINCT q.id, q.question_text, q.difficulty, q.question_type
 FROM questions q
 JOIN question_skills qs ON qs.question_id = q.id
@@ -197,7 +175,7 @@ WHERE v.title = 'Junior Python Developer'
   AND q.difficulty IN ('EASY', 'MEDIUM')
 ORDER BY q.difficulty, q.id;
 
--- 4.2. Пользователи, завершившие хотя бы одно интервью с оценкой выше 7
+-- Пользователи, завершившие хотя бы одно интервью с оценкой выше 7
 SELECT DISTINCT up.full_name,
        up.experience_level,
        r.overall_score
@@ -207,10 +185,6 @@ JOIN reports r ON r.interview_id = i.id
 WHERE r.overall_score > 7.00
   AND i.status = 'COMPLETED'
 ORDER BY r.overall_score DESC;
-
--- ============================================================
--- 5. Оконные функции
--- ============================================================
 
 -- Рейтинг пользователей по среднему баллу завершённых интервью
 SELECT up.full_name,
@@ -225,11 +199,7 @@ WHERE i.status = 'COMPLETED'
 GROUP BY up.user_id, up.full_name, u.email
 ORDER BY user_rank, u.email;
 
--- ============================================================
--- 6. EXISTS и NOT EXISTS
--- ============================================================
-
--- 6.1. Пользователи, у которых НЕТ навыка Python
+-- Пользователи, у которых НЕТ навыка Python
 SELECT up.full_name
 FROM user_profiles up
 WHERE NOT EXISTS (
@@ -240,7 +210,7 @@ WHERE NOT EXISTS (
       AND s.name = 'Python'
 );
 
--- 6.2. Вопросы, которые ещё ни разу не встречались в интервью
+-- Вопросы, которые ещё ни разу не встречались в интервью
 SELECT q.id, q.question_text
 FROM questions q
 WHERE NOT EXISTS (
@@ -249,10 +219,6 @@ WHERE NOT EXISTS (
     WHERE iq.question_id = q.id
 )
 ORDER BY q.id;
-
--- ============================================================
--- 7. Дополнительный запрос с несколькими JOIN и HAVING
--- ============================================================
 
 -- Навыки, которые требуются минимум в двух вакансиях
 SELECT s.name AS skill_name,

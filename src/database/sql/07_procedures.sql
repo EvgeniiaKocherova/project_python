@@ -1,12 +1,3 @@
--- ============================================================
--- 07 Job Interview Platform — хранимые процедуры
--- ============================================================
-
--- ============================================================
--- 1. Завершение интервью
--- Проверяет все вопросы, берёт последнюю AI-оценку каждого ответа,
--- создаёт отчёт и начисляет баллы ровно один раз.
--- ============================================================
 CREATE OR REPLACE PROCEDURE complete_interview(p_interview_id BIGINT)
 LANGUAGE plpgsql
 AS $$
@@ -22,8 +13,6 @@ DECLARE
     v_bonus_points INTEGER := 0;
     v_total_points INTEGER;
 BEGIN
-    -- Блокируем строку интервью, чтобы два параллельных вызова
-    -- не смогли одновременно завершить одно интервью и начислить баллы.
     SELECT i.status, i.user_id
     INTO v_status, v_user_id
     FROM interviews i
@@ -52,7 +41,6 @@ BEGIN
         RAISE EXCEPTION 'Interview % has no questions', p_interview_id;
     END IF;
 
-    -- Считаем вопросы, у которых есть ответ хотя бы с одной AI-оценкой.
     SELECT COUNT(DISTINCT iq.id)::INTEGER
     INTO v_evaluated_questions
     FROM interview_questions iq
@@ -68,7 +56,6 @@ BEGIN
             v_evaluated_questions, v_total_questions;
     END IF;
 
-    -- Для каждого ответа берём только самую свежую оценку.
     WITH latest_evaluations AS (
         SELECT DISTINCT ON (e.answer_id)
                e.answer_id, e.score, e.weaknesses, e.created_at, e.id
@@ -106,7 +93,6 @@ BEGIN
         v_overall_score, v_evaluated_questions, v_total_questions
     );
 
-    -- CHECK-ограничение требует обновить status и completed_at одним UPDATE.
     UPDATE interviews
     SET status = 'COMPLETED',
         completed_at = CURRENT_TIMESTAMP
@@ -115,7 +101,6 @@ BEGIN
     INSERT INTO reports (interview_id, overall_score, summary, recommendations)
     VALUES (p_interview_id, v_overall_score, v_summary, v_recommendations);
 
-    -- Базовая награда + бонус за результат.
     IF v_overall_score >= 9 THEN
         v_bonus_points := 30;
     ELSIF v_overall_score >= 7 THEN
@@ -141,14 +126,7 @@ BEGIN
         p_interview_id, v_overall_score, v_total_points;
 END;
 $$;
--- Пример: CALL complete_interview(1);
 
--- ============================================================
--- 2. Регистрация ежедневной активности
--- LOGIN начисляет 10 баллов триггером; OTHER начисляет 5 баллов здесь.
--- Активность INTERVIEW автоматически записывается триггером при создании
--- интервью, а награда за завершение выдаётся complete_interview().
--- ============================================================
 CREATE OR REPLACE PROCEDURE register_daily_activity(
     p_user_id BIGINT,
     p_activity_type VARCHAR(30) DEFAULT 'OTHER'
@@ -167,14 +145,12 @@ BEGIN
     ON CONFLICT (user_id, activity_date, activity_type) DO NOTHING
     RETURNING id INTO v_activity_id;
 
-    -- Если запись уже была, второй раз ничего не начисляем.
     IF v_activity_id IS NULL THEN
         RAISE NOTICE 'Activity % already registered for user % today',
             p_activity_type, p_user_id;
         RETURN;
     END IF;
 
-    -- За LOGIN баллы начисляет trg_award_login_points.
     IF p_activity_type = 'OTHER' THEN
         INSERT INTO point_transactions (user_id, points, reason)
         VALUES (p_user_id, 5, 'DAILY_ACTIVITY');
@@ -191,15 +167,7 @@ BEGIN
     RAISE NOTICE 'Activity % registered for user %', p_activity_type, p_user_id;
 END;
 $$;
--- Примеры:
--- CALL register_daily_activity(1, 'LOGIN');
--- CALL register_daily_activity(1, 'OTHER');
 
--- ============================================================
--- 3. Создание интервью и подбор вопросов
--- Поддерживает как профессию (profession_questions), так и вакансию
--- (vacancy_skills -> question_skills). Вакансия должна принадлежать пользователю.
--- ============================================================
 CREATE OR REPLACE PROCEDURE create_interview_with_questions(
     p_user_id BIGINT,
     p_profession_id BIGINT DEFAULT NULL,
@@ -217,7 +185,6 @@ DECLARE
     v_rec RECORD;
     v_difficulty_rank INTEGER;
 BEGIN
-    -- Ровно один источник: профессия или вакансия.
     IF (p_profession_id IS NULL AND p_vacancy_id IS NULL)
        OR (p_profession_id IS NOT NULL AND p_vacancy_id IS NOT NULL) THEN
         RAISE EXCEPTION 'Provide exactly one source: profession_id OR vacancy_id';
@@ -258,7 +225,6 @@ BEGIN
     RETURNING id INTO v_interview_id;
 
     IF p_profession_id IS NOT NULL THEN
-        -- Сценарий по профессии: вопросы берём через M:N profession_questions.
         FOR v_rec IN
             SELECT q.id, q.question_text, q.question_type
             FROM questions q
@@ -281,8 +247,6 @@ BEGIN
                  v_question_order, v_rec.question_type);
         END LOOP;
     ELSE
-        -- Сценарий по вакансии: вопрос должен проверять навык,
-        -- который есть в vacancy_skills. REQUIRED приоритизируются.
         FOR v_rec IN
             SELECT q.id, q.question_text, q.question_type,
                    BOOL_OR(vs.requirement_type = 'REQUIRED') AS has_required_skill
@@ -322,14 +286,7 @@ BEGIN
         v_interview_id, v_question_order;
 END;
 $$;
--- Пример по профессии:
--- CALL create_interview_with_questions(1, 1, NULL, 'MEDIUM', 'JUNIOR', 'HARD', 3);
--- Пример по вакансии (ID вакансии должен принадлежать user_id=1):
--- CALL create_interview_with_questions(1, NULL, 1, 'MEDIUM', 'JUNIOR', 'MIXED', 5);
 
--- ============================================================
--- 4. Сохранение ответа на вопрос
--- ============================================================
 CREATE OR REPLACE PROCEDURE submit_answer(
     p_interview_question_id BIGINT,
     p_answer_text TEXT
@@ -359,15 +316,9 @@ BEGIN
 
     INSERT INTO answers (interview_question_id, answer_text)
     VALUES (p_interview_question_id, p_answer_text);
-    -- UNIQUE(interview_question_id) не позволит случайно создать второй финальный ответ.
 END;
 $$;
--- Пример: CALL submit_answer(1, 'My answer to this question...');
 
--- ============================================================
--- 5. Сохранение новой версии AI-оценки
--- Повторный вызов создаёт новую строку, сохраняя предыдущую оценку.
--- ============================================================
 CREATE OR REPLACE PROCEDURE save_evaluation(
     p_answer_id BIGINT,
     p_score NUMERIC,
@@ -412,19 +363,7 @@ BEGIN
          COALESCE(p_weaknesses, '[]'::JSONB), p_model_name);
 END;
 $$;
--- Пример:
--- CALL save_evaluation(
---     1, 8.0, 9.0, 7.0, 8.0,
---     'Good answer overall',
---     '["Correct explanation"]'::JSONB,
---     '["Missing edge cases"]'::JSONB,
---     'demo-model'
--- );
 
--- ============================================================
--- 6. Сброс баллов пользователя — ТОЛЬКО для тестирования.
--- Процедура удаляет журнал транзакций пользователя.
--- ============================================================
 CREATE OR REPLACE PROCEDURE reset_user_points(p_user_id BIGINT)
 LANGUAGE plpgsql
 AS $$
@@ -443,4 +382,3 @@ BEGIN
     RAISE NOTICE 'Points reset for user % (testing only)', p_user_id;
 END;
 $$;
--- Пример: CALL reset_user_points(1);
