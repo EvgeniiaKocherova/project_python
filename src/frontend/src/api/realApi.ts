@@ -1,3 +1,4 @@
+
 import type {
   Difficulty,
   Evaluation,
@@ -5,6 +6,9 @@ import type {
   InterviewMode,
   InterviewQuestion,
   Report,
+  InterviewHistoryItem,
+  InterviewDetails,
+  InterviewReportDetails,
 } from '../types/database';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -25,8 +29,12 @@ export interface BackendProfile {
   updated_at: string;
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  endpoint: string,
+  options: RequestInit = {}
+): Promise<T> {
   const token = localStorage.getItem('access_token');
+
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,
     headers: {
@@ -38,9 +46,11 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
+
     if (Array.isArray(err.detail)) {
       throw new Error(err.detail[0]?.msg || 'Ошибка проверки данных');
     }
+
     throw new Error(err.detail || `Ошибка сервера (${response.status})`);
   }
 
@@ -60,12 +70,17 @@ export async function apiRegister(data: {
   });
 }
 
-export async function apiLogin(email: string, password: string): Promise<string> {
+export async function apiLogin(
+  email: string,
+  password: string
+): Promise<string> {
   const data = await request<{ access_token: string }>('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
+
   localStorage.setItem('access_token', data.access_token);
+
   return data.access_token;
 }
 
@@ -105,8 +120,32 @@ export async function apiSubmitAnswer(
   });
 }
 
-export async function apiCompleteInterview(interviewId: number): Promise<Report> {
+export async function apiCompleteInterview(
+  interviewId: number
+): Promise<Report> {
   return request(`/interviews/${interviewId}/complete`, {
     method: 'POST',
   });
+}
+
+
+// История интервью
+export async function apiGetInterviews(): Promise<InterviewHistoryItem[]> {
+  return request<InterviewHistoryItem[]>('/interviews');
+}
+
+// Подробности интервью
+export async function apiGetInterviewDetails(
+  interviewId: number
+): Promise<InterviewDetails> {
+  return request<InterviewDetails>(`/interviews/${interviewId}`);
+}
+
+// Сохранённый отчёт
+export async function apiGetInterviewReport(
+  interviewId: number
+): Promise<InterviewReportDetails> {
+  return request<InterviewReportDetails>(
+    `/interviews/${interviewId}/report`
+  );
 }
