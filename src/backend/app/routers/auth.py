@@ -2,7 +2,7 @@ import jwt
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.security import (
@@ -25,6 +25,9 @@ from app.services.auth_service import (
     RegistrationConflictError,
     register_user,
 )
+from app.models.interview import Interview
+from app.models.evaluation import Report
+
 
 
 router = APIRouter(
@@ -169,16 +172,11 @@ def get_me(
     return current_user
 
 
-@router.get(
-    "/profile",
-    response_model=ProfileResponse,
-)
+@router.get("/profile", response_model=ProfileResponse)
 def get_my_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Возвращает профиль текущего авторизованного пользователя."""
-
     profile = db.scalar(
         select(UserProfile).where(
             UserProfile.user_id == current_user.id
@@ -188,7 +186,37 @@ def get_my_profile(
     if profile is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Профиль пользователя не найден.",
+            detail="Профиль не найден",
         )
 
-    return profile
+    # Количество завершённых собеседований.
+    completed_interviews = db.scalar(
+        select(func.count(Interview.id)).where(
+            Interview.user_id == current_user.id,
+            Interview.status == "COMPLETED",
+        )
+    ) or 0
+
+    # Средний итоговый балл по отчётам.
+    avg_score = db.scalar(
+        select(func.avg(Report.overall_score))
+        .join(
+            Interview,
+            Report.interview_id == Interview.id,
+        )
+        .where(
+            Interview.user_id == current_user.id,
+            Interview.status == "COMPLETED",
+        )
+    )
+
+    return {
+        "user_id": profile.user_id,
+        "full_name": profile.full_name,
+        "experience_level": profile.experience_level,
+        "target_profession_id": profile.target_profession_id,
+        "total_points": profile.total_points,
+        "completed_interviews": completed_interviews,
+        "avg_score": float(avg_score or 0),
+        "updated_at": profile.updated_at,
+    }

@@ -27,6 +27,8 @@ interface ProfileResponse {
   experience_level: 'JUNIOR' | 'MIDDLE' | 'SENIOR';
   target_profession_id: number | null;
   total_points: number;
+  completed_interviews: number;
+  avg_score: number;
   updated_at: string;
 }
 
@@ -113,7 +115,7 @@ export async function getCurrentProfile(
     target_profession_id: profile.target_profession_id,
     total_points: profile.total_points,
     skills: [],
-    completed_interviews: 0,
-    avg_score: 0,
+    completed_interviews: profile.completed_interviews,
+    avg_score: profile.avg_score,
   };
 }

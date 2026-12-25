@@ -26,6 +26,8 @@ export interface BackendProfile {
   experience_level: ExperienceLevel;
   target_profession_id: number | null;
   total_points: number;
+  completed_interviews: number;
+  avg_score: number;
   updated_at: string;
 }
 
@@ -120,14 +122,20 @@ export async function apiSubmitAnswer(
   });
 }
 
-export async function apiCompleteInterview(
-  interviewId: number
-): Promise<Report> {
-  return request(`/interviews/${interviewId}/complete`, {
-    method: 'POST',
-  });
+export interface CompleteInterviewResponse extends Report {
+  points_awarded: number;
 }
 
+export async function apiCompleteInterview(
+  interviewId: number
+): Promise<CompleteInterviewResponse> {
+  return request<CompleteInterviewResponse>(
+    `/interviews/${interviewId}/complete`,
+    {
+      method: 'POST',
+    }
+  );
+}
 
 // История интервью
 export async function apiGetInterviews(): Promise<InterviewHistoryItem[]> {

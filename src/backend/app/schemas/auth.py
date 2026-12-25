@@ -48,13 +48,13 @@ class UserResponse(BaseModel):
 
 
 class ProfileResponse(BaseModel):
-    "Профиль текущего авторизованного пользователя."
-
     user_id: int
     full_name: str
     experience_level: ExperienceLevel
     target_profession_id: int | None
     total_points: int
+    completed_interviews: int
+    avg_score: float
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
