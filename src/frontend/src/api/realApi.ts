@@ -31,6 +31,10 @@ export interface BackendProfile {
   updated_at: string;
 }
 
+export interface CompleteInterviewResponse extends Report {
+  points_awarded: number;
+}
+
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -105,6 +109,7 @@ export async function apiStartInterview(params: {
   experience_level: ExperienceLevel;
   interview_mode: InterviewMode;
   question_count: number;
+  question_source: 'DATABASE' | 'AI';
 }): Promise<{ interview_id: number; questions: InterviewQuestion[] }> {
   return request('/interviews', {
     method: 'POST',
@@ -120,10 +125,6 @@ export async function apiSubmitAnswer(
     method: 'POST',
     body: JSON.stringify({ answer_text: answerText }),
   });
-}
-
-export interface CompleteInterviewResponse extends Report {
-  points_awarded: number;
 }
 
 export async function apiCompleteInterview(

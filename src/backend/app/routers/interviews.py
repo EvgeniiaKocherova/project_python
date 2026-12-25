@@ -1,5 +1,6 @@
 import json
 import os
+from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,6 +32,7 @@ class StartInterviewRequest(BaseModel):
     experience_level: str
     interview_mode: str
     question_count: int = 3
+    question_source: Literal["DATABASE", "AI"] = "DATABASE"
 
 
 class AnswerRequest(BaseModel):
@@ -263,6 +265,180 @@ def start_interview(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # AI-вопросы по профессии создаём напрямую: этот сценарий не зависит
+    # от наличия подходящих вопросов в таблице questions.
+    if data.question_source == "AI" and data.profession_id is not None:
+        if data.vacancy_id is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="AI question source is available only for profession interviews",
+            )
+
+        if not 1 <= data.question_count <= 50:
+            raise HTTPException(
+                status_code=422,
+                detail="Количество вопросов должно быть от 1 до 50",
+            )
+
+        profession_exists = db.execute(
+            text("SELECT id FROM professions WHERE id = :pid"),
+            {"pid": data.profession_id},
+        ).first()
+        if profession_exists is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Выбранная профессия не найдена",
+            )
+
+        prompt = f"""
+        Сгенерируй ровно {data.question_count} уникальных вопросов
+        для технического или поведенческого собеседования.
+
+        ВАЖНО: ВСЕ ВОПРОСЫ ДОЛЖНЫ БЫТЬ НА РУССКОМ ЯЗЫКЕ.
+        Не используй английский язык для формулировок вопросов.
+        Общепринятые технические термины, названия технологий,
+        языков программирования и инструментов можно оставлять на английском.
+
+        Выбранная профессия (ID): {data.profession_id}.
+        Уровень кандидата: {data.experience_level}.
+        Сложность: {data.difficulty}.
+        Формат собеседования: {data.interview_mode}.
+
+        HARD означает технические вопросы.
+        SOFT означает поведенческие вопросы.
+
+        Если формат HARD или SOFT, используй соответствующий тип
+        для каждого вопроса.
+
+        Если формат MIXED, включи вопросы обоих типов,
+        если количество вопросов не меньше двух.
+        Если вопрос только один, выбери любой тип.
+
+        Вопросы должны соответствовать выбранной профессии,
+        уровню кандидата и заданной сложности.
+
+        Верни только корректный JSON без Markdown
+        в следующей структуре:
+
+        {{"questions": [{{"question_text": "...", "question_type": "HARD"}}]}}
+
+        Верни ровно {data.question_count} вопросов.
+        Каждый question_text должен быть непустой строкой на русском языке.
+        Каждый question_type должен быть строго HARD или SOFT.
+        """
+
+        try:
+            ai_resp = llm_client.chat.completions.create(
+                model=LLM_MODEL,
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                temperature=0.7,
+            )
+            content = ai_resp.choices[0].message.content
+            if not content:
+                raise ValueError("AI returned an empty response")
+
+            ai_questions = json.loads(content).get("questions", [])
+            if not isinstance(ai_questions, list) or len(ai_questions) != data.question_count:
+                raise ValueError("AI returned an invalid number of questions")
+
+            validated_questions = []
+            for item in ai_questions:
+                if not isinstance(item, dict):
+                    raise ValueError("AI returned an invalid question")
+
+                question_text = item.get("question_text")
+                question_type = item.get("question_type")
+
+                if not isinstance(question_text, str) or not question_text.strip():
+                    raise ValueError("AI returned an empty question")
+
+                if question_type not in ("HARD", "SOFT"):
+                    raise ValueError("AI returned an invalid question type")
+
+                if data.interview_mode in ("HARD", "SOFT"):
+                    question_type = data.interview_mode
+
+                validated_questions.append({
+                    "question_text": question_text.strip(),
+                    "question_type": question_type,
+                })
+
+        except Exception:
+            raise HTTPException(
+                status_code=502,
+                detail="Не удалось получить корректные вопросы от AI. Попробуйте ещё раз.",
+            )
+
+        try:
+            interview_id = db.execute(
+                text("""
+                    INSERT INTO interviews (
+                        user_id, profession_id, vacancy_id, difficulty,
+                        experience_level, interview_mode, status
+                    )
+                    VALUES (
+                        :user_id, :profession_id, NULL, :difficulty,
+                        :experience_level, :interview_mode, 'IN_PROGRESS'
+                    )
+                    RETURNING id
+                """),
+                {
+                    "user_id": current_user.id,
+                    "profession_id": data.profession_id,
+                    "difficulty": data.difficulty,
+                    "experience_level": data.experience_level,
+                    "interview_mode": data.interview_mode,
+                },
+            ).scalar_one()
+
+            questions_out = []
+
+            for index, question in enumerate(validated_questions, start=1):
+                question_id = db.execute(
+                    text("""
+                        INSERT INTO interview_questions (
+                            interview_id, question_id, question_text,
+                            question_order, question_type
+                        )
+                        VALUES (
+                            :interview_id, NULL, :question_text,
+                            :question_order, :question_type
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "interview_id": interview_id,
+                        "question_text": question["question_text"],
+                        "question_order": index,
+                        "question_type": question["question_type"],
+                    },
+                ).scalar_one()
+
+                questions_out.append({
+                    "id": question_id,
+                    "interview_id": interview_id,
+                    "question_order": index,
+                    "question_text": question["question_text"],
+                    "question_type": question["question_type"],
+                })
+
+            db.commit()
+
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=400,
+                detail=f"Не удалось сохранить AI-собеседование: {exc}",
+            )
+
+        return {
+            "interview_id": interview_id,
+            "questions": questions_out,
+        }
+
+    # Профессия + DATABASE и сценарий вакансии используют существующую
+    # хранимую процедуру создания интервью.
     try:
         db.execute(
             text("""
@@ -311,11 +487,7 @@ def start_interview(
 
     rows = db.execute(
         text("""
-            SELECT
-                id,
-                question_order,
-                question_text,
-                question_type
+            SELECT id, question_order, question_text, question_type
             FROM interview_questions
             WHERE interview_id = :iid
             ORDER BY question_order
@@ -323,15 +495,39 @@ def start_interview(
         {"iid": interview.id},
     ).mappings().all()
 
-    prompt = f"""
-    Сгенерируй {len(rows)} уникальных вопросов для собеседования на русском языке.
-    Уровень: {data.experience_level}, сложность: {data.difficulty},
-    формат: {data.interview_mode}.
+    # Для DATABASE возвращаем исходные вопросы без вызова LLM.
+    if data.profession_id is not None and data.vacancy_id is None:
+        return {
+            "interview_id": interview.id,
+            "questions": [
+                {
+                    "id": row["id"],
+                    "interview_id": interview.id,
+                    "question_order": row["question_order"],
+                    "question_text": row["question_text"],
+                    "question_type": row["question_type"],
+                }
+                for row in rows
+            ],
+        }
 
-    Верни строго JSON без markdown:
+    # Для вакансии оставляем прежнюю логику AI-обработки вопросов.
+    prompt = f"""
+    Сгенерируй {len(rows)} уникальных вопросов для собеседования
+    на русском языке.
+
+    Все формулировки вопросов должны быть на русском языке.
+    Общепринятые технические термины и названия технологий
+    можно оставлять на английском.
+
+    Уровень: {data.experience_level}.
+    Сложность: {data.difficulty}.
+    Формат: {data.interview_mode}.
+
+    Верни строго JSON без Markdown:
     {{"questions": [{{"question_text": "...", "question_type": "HARD"}}]}}
 
-    Поле question_type должно быть строго "HARD" или "SOFT".
+    Поле question_type должно быть строго HARD или SOFT.
     """
 
     ai_resp = llm_client.chat.completions.create(
@@ -352,7 +548,6 @@ def start_interview(
             if idx < len(ai_questions)
             else row["question_text"]
         )
-
         q_type = (
             ai_questions[idx]["question_type"]
             if idx < len(ai_questions)
@@ -391,10 +586,6 @@ def start_interview(
         "questions": questions_out,
     }
 
-
-# ============================================================
-# POST: Отправка ответа и получение оценки от AI
-# ============================================================
 
 @router.post("/questions/{question_id}/answer")
 def answer_question(
