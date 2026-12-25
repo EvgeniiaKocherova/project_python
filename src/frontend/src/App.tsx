@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import {
   BrowserRouter,
@@ -294,7 +293,7 @@ export default function App() {
 
 
   // Обработка завершённого собеседования.
-  const handleInterviewComplete = (
+  const handleInterviewComplete = async (
     pointsAwarded: number,
     score: number
   ) => {
@@ -315,6 +314,13 @@ export default function App() {
         avg_score: newAvg,
       };
     });
+
+    // Обновляем историю начислений после завершения интервью.
+    const token = localStorage.getItem('access_token');
+
+    if (token) {
+      await loadPointsHistory(token);
+    }
   };
 
 
